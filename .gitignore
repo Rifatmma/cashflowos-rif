@@ -21,3 +21,6 @@ tmp/
 digest-preview/
 docs/week/
 node_modules/
+
+.vercel
+.env*

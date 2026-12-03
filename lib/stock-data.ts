@@ -165,9 +165,17 @@ export async function importDay(rep: DishReport, by: string, fileName?: string) 
   const day = useForDay(rep.lines, recipes)
   const tracked = new Set(items.map(i => i.key))
 
+  // A RANGE IS RECORDED AS A RANGE. sales_date stays the first day so every
+  // existing reader keeps working, and sales_to / sales_days say how much
+  // ground the row actually covers — without them a three-week export would
+  // read as one very good Tuesday.
+  const spanDays = Math.max(1, Number(rep.days) || 1)
+  const lastDay = rep.to && rep.to > rep.date ? rep.to : rep.date
   const meta = {
     kind: SALES_KIND,
     sales_date: rep.date,
+    sales_to: lastDay,
+    sales_days: spanDays,
     channel: 'dine_in',
     source: 'easyeat',
     file: fileName || undefined,
@@ -198,8 +206,15 @@ export async function importDay(rep: DishReport, by: string, fileName?: string) 
     if (error) throw new Error(error.message)
   } else {
     const { data, error } = await supabase.from('records').insert({
-      title: `Sales ${rep.date} (dine-in)`, status: 'paid', amount: rep.total,
-      category: 'cash_in', due_date: rep.date, notes: 'EasyEat daily dish report', meta,
+      title: spanDays > 1
+        ? `Sales ${rep.date} to ${lastDay} (dine-in, ${spanDays} days)`
+        : `Sales ${rep.date} (dine-in)`,
+      status: 'paid', amount: rep.total,
+      category: 'cash_in', due_date: rep.date,
+      notes: spanDays > 1
+        ? `EasyEat dish report covering ${spanDays} days. The export aggregates the range, so these sales cannot be split by day.`
+        : 'EasyEat daily dish report',
+      meta,
     }).select('id').single()
     if (error) throw new Error(error.message)
     recordId = data.id
