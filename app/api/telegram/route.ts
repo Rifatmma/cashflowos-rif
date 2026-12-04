@@ -2168,7 +2168,7 @@ async function importSalesFile(msg: any): Promise<void> {
     // again disappear without trace (23 Sep 2026).
     await say(e instanceof ReportError ? `📊 ${esc(e.message)}` :
       `📊 I couldn't read <b>${esc(name)}</b> as a sales report. From EasyEat: Reports → ` +
-      `<b>Dish Report Over Time</b> → one day → Excel or CSV. You can also upload it on the Cash In tab.`)
+      `<b>Dish Report Over Time</b> → any dates → Excel or CSV. You can also upload it on the Cash In tab.`)
     return
   }
   // No date in the file or its name: take one from the caption ("21/09").
@@ -2178,6 +2178,10 @@ async function importSalesFile(msg: any): Promise<void> {
     rep.date = d
   }
   if (rep.date > mytDate()) { await say(`📊 That report is dated ${rep.date}, which hasn't happened yet. Check the export.`); return }
+  // A range that runs past today is a mis-set export, but the days up to today
+  // are still real, so it is filed and the overshoot is named rather than used
+  // as a reason to refuse the lot.
+  const overshoot = rep.to > mytDate() ? rep.to : ''
 
   try {
     const { replaced, day } = await importDay(rep, filer.name, name)
@@ -2190,7 +2194,13 @@ async function importSalesFile(msg: any): Promise<void> {
     const strip = (s: string) => s.replace(/[฀-๿]+/g, '').replace(/\(\s*\)/g, '').replace(/\s{2,}/g, ' ').trim()
     const missing = day.unmatched.map(u => `• ${u.qty} × ${esc(strip(u.name))} ${esc(strip(u.variation))}`)
     await say(
-      `✅ <b>Sales for ${dayLabel(rep.date, mytDate())} (${rep.date}) ${replaced ? 'replaced' : 'filed'}</b>: ${rm(rep.total)} · ${rep.qty} items` +
+      (rep.days > 1
+        ? `✅ <b>Sales for ${rep.date} to ${rep.to} ${replaced ? 'replaced' : 'filed'}</b>: ${rm(rep.total)} · ${rep.qty} items over <b>${rep.days} days</b>` +
+          `
+<i>That export adds the whole period up per dish, so it cannot be split by day — it is one entry covering ${rep.days} days, about ${rm(rep.total / rep.days)} a day.</i>` +
+          (overshoot ? `
+⚠️ It runs to ${overshoot}, which is past today — check the export dates.` : '')
+        : `✅ <b>Sales for ${dayLabel(rep.date, mytDate())} (${rep.date}) ${replaced ? 'replaced' : 'filed'}</b>: ${rm(rep.total)} · ${rep.qty} items`) +
       (day.setsSold ? ` · ${day.setsSold} sets` : '') +
       `\nFood cost <b>${pct.toFixed(0)}%</b> by recipe (target 35%)${pct > 35 ? ' 🔴' : ''}` +
       (used.length ? `\n📦 Stock used: ${esc(used.join(' · '))}` : '') +

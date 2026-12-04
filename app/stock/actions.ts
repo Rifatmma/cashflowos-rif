@@ -5,6 +5,7 @@ import { supabase, supabaseConfigured } from '@/lib/supabase'
 import { ITEM, IGNORE_KEY, FISH_KG } from '@/lib/stock-items'
 import { getItems, getMoves, importDay } from '@/lib/stock-data'
 import { normName } from '@/lib/recipes'
+import { daysBetween } from '@/lib/easyeat'
 import { isSalesRow, salesDayOf } from '@/lib/sales'
 import { addDays, mytDate } from '@/lib/period'
 
@@ -249,7 +250,14 @@ async function reapplyDays(days = 14): Promise<number> {
       variation: l.variation ?? '', qty: Number(l.qty) || 0, price: 0, total: Number(l.total) || 0,
     }))
     if (!lines.length) continue
-    await importDay({ date: salesDayOf(r), lines, total: Number(r.amount) || 0, qty: Number(r.meta?.qty) || 0 }, 'Re-applied recipes', r.meta?.file)
+    // Re-applying recipes must not collapse a multi-day row onto its first
+    // day, so the stored range is carried back through rather than re-derived.
+    const from = salesDayOf(r)
+    const to = String(r.meta?.sales_to || from)
+    await importDay({
+      date: from, to, days: Number(r.meta?.sales_days) || daysBetween(from, to),
+      lines, total: Number(r.amount) || 0, qty: Number(r.meta?.qty) || 0,
+    }, 'Re-applied recipes', r.meta?.file)
     n++
   }
   refresh()

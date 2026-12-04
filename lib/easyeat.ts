@@ -20,7 +20,17 @@ export type DishLine = {
   total: number
 }
 
-export type DishReport = { date: string; lines: DishLine[]; total: number; qty: number }
+export type DishReport = {
+  /** The first day covered. Stays the single day for a one-day export. */
+  date: string
+  /** The last day covered. Equal to `date` unless the export spans a range. */
+  to: string
+  /** Days covered, inclusive. 1 for a single-day export. */
+  days: number
+  lines: DishLine[]
+  total: number
+  qty: number
+}
 
 const cell = (v: unknown): string => {
   if (v === null || v === undefined) return ''
@@ -42,14 +52,30 @@ export class ReportError extends Error {}
 export function parseDishReport(rows: unknown[][], fileName = ''): DishReport {
   // The date range lives in the title row -- or, when a CSV export drops the
   // title, in EasyEat's file name: "jaosamut-Dish_Report_Over_Time-2026-09-21-2026-09-21.csv".
+  // A MULTI-DAY EXPORT IS ACCEPTED, and used to be refused.
+  //
+  // This threw "Export one day at a time", which meant 10-30 October never
+  // landed at all: RM 38,813.70 of sales and 3,801 dishes absent from the
+  // books, and the file thrown away with the message (owner, 31 Oct 2026).
+  //
+  // The refusal had a real reason. This export AGGREGATES the range — one row
+  // per dish for the whole period, and no date column anywhere in it. Checked
+  // against the real 10-30 Oct file, the columns are: SR NO. | CATEGORY |
+  // SUB-CATEGORY | ITEM CODE | ITEM NAME | VARIATION OPTIONS | QUANTITY |
+  // AVG PRICE PER DISH IN ORDER | TOTAL | AVAILABILITY. The days genuinely
+  // cannot be separated out of it.
+  //
+  // But refusing does not make them separable — it only loses them. One honest
+  // row for the period beats three weeks of nothing, and the row carries the
+  // day count so nothing downstream mistakes it for a single Tuesday.
   let date = ''
+  let to = ''
   const range = (text: string) => {
     const m = text.match(/(\d{4}-\d{2}-\d{2})\s*-\s*(\d{4}-\d{2}-\d{2})/)
     if (!m) return false
-    if (m[1] !== m[2]) {
-      throw new ReportError(`This report covers ${m[1]} to ${m[2]}. Export one day at a time, so each day's sales and stock land on the right date.`)
-    }
-    date = m[1]
+    // Whichever way round the export writes them.
+    date = m[1] <= m[2] ? m[1] : m[2]
+    to = m[1] <= m[2] ? m[2] : m[1]
     return true
   }
   for (const r of rows.slice(0, 5)) if (range(r.map(cell).join(' '))) break
@@ -85,7 +111,15 @@ export function parseDishReport(rows: unknown[][], fileName = ''): DishReport {
   if (!lines.length) throw new ReportError('No dishes found in this report.')
   const total = Math.round(lines.reduce((t, l) => t + l.total, 0) * 100) / 100
   const qty = lines.reduce((t, l) => t + l.qty, 0)
-  return { date, lines, total, qty }
+  return { date, to: to || date, days: daysBetween(date, to || date), lines, total, qty }
+}
+
+/** Inclusive day count. '2026-10-10'..'2026-10-30' is 21, not 20. */
+export function daysBetween(from: string, to: string): number {
+  if (!from || !to) return 1
+  const a = Date.parse(from + 'T00:00:00Z'), b = Date.parse(to + 'T00:00:00Z')
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b < a) return 1
+  return Math.round((b - a) / 86400000) + 1
 }
 
 /** "(Kuah Merah)(Siakap Stim Limau)(No add on)" -> ["Kuah Merah", "Siakap Stim Limau", "No add on"] */

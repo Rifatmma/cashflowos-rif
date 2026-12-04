@@ -164,11 +164,20 @@ export const STEPS: Step[] = [
   {
     key: 'connectors',
     title: 'Connect your apps to Claude',
-    why: 'Lets Claude read your Gmail and Calendar when you ask it to. Optional, and only worth doing if you want that.',
-    minutes: 10, need: 'optional',
+    why: 'This lets Claude work inside the accounts you just made: set up your Supabase database, and read Vercel when a deploy fails. Connect them once here and Claude Code picks them up too.',
+    minutes: 10, need: 'required',
     url: 'https://claude.ai/settings/connectors',
-    does: { both: ['In Claude, open Settings → Connectors.', 'Connect Gmail and Google Calendar.', 'Approve the Google permission screen.'] },
-    check: 'Both show as connected in Settings.',
+    does: {
+      both: [
+        'In Claude, open Settings → Connectors.',
+        'Find Supabase, click Connect, and sign in. Allow access to the project you made.',
+        'Do the same for Vercel.',
+        'Do the same for GitHub, and allow it the repository you made.',
+        'Any one you cannot find, skip it. We will add it together in class.',
+        'Optional: connect Gmail and Google Calendar too, if you want Claude to read them when you ask.',
+      ],
+    },
+    check: 'Supabase, Vercel and GitHub each show as connected in Settings → Connectors.',
   },
   {
     key: 'composio',

@@ -26,6 +26,12 @@ export type Voice =
   | { kind: 'impact'; at: number; gain?: number }
   | { kind: 'note'; at: number; dur: number; hz: number; gain?: number; cutoff?: number }
   | { kind: 'swell'; at: number; dur: number; hz: number; gain?: number }
+  /** A filtered noise sweep for a type slam or a wipe. Short and directional. */
+  | { kind: 'whoosh'; at: number; dur?: number; gain?: number }
+  /** A dry click, for a digit rolling over or a character decoding. */
+  | { kind: 'tick'; at: number; gain?: number }
+  /** A short tonal hit with a fast pitch drop — the "punch" under a cut. */
+  | { kind: 'hit'; at: number; hz?: number; gain?: number }
 
 const TAU = Math.PI * 2
 
@@ -171,6 +177,61 @@ export function render(voices: Voice[], seconds: number): { left: Float32Array; 
         const env = Math.sin(Math.PI * k) * edges(t, v.dur, 0.08)
         const s = (a + b) * 0.5 * env * 0.16 * g
         left[start + i] += s * 0.9
+        right[start + i] += s
+      }
+    }
+  }
+
+  for (const v of voices) {
+    const start = Math.floor(v.at * SAMPLE_RATE)
+    if (start >= n) continue
+
+    if (v.kind === 'whoosh') {
+      // Band-passed noise whose centre sweeps up and back: the sound of
+      // something passing close and fast. Rising alone sounds like a riser;
+      // the fall is what makes it read as motion past the viewer.
+      const g = v.gain ?? 1
+      const dur = v.dur ?? 0.32
+      const len = Math.floor(dur * SAMPLE_RATE)
+      let lp = 0, hp = 0, prev = 0
+      for (let i = 0; i < len && start + i < n; i++) {
+        const k = i / len
+        const white = Math.random() * 2 - 1
+        const sweep = Math.sin(Math.PI * k)
+        lp += (0.04 + 0.5 * sweep) * (white - lp)
+        hp = 0.92 * (hp + lp - prev); prev = lp
+        const env = Math.pow(Math.sin(Math.PI * k), 1.6)
+        const pan = (k - 0.5) * 0.9
+        const s = hp * env * 0.55 * g
+        left[start + i] += s * (1 - pan)
+        right[start + i] += s * (1 + pan)
+      }
+    }
+
+    else if (v.kind === 'tick') {
+      const g = v.gain ?? 1
+      const len = Math.floor(0.018 * SAMPLE_RATE)
+      for (let i = 0; i < len && start + i < n; i++) {
+        const t = i / SAMPLE_RATE
+        const s = (Math.random() * 2 - 1) * Math.exp(-t / 0.0025) * 0.35 * g
+          + Math.sin(TAU * 2400 * t) * Math.exp(-t / 0.004) * 0.18 * g
+        left[start + i] += s
+        right[start + i] += s
+      }
+    }
+
+    else if (v.kind === 'hit') {
+      const g = v.gain ?? 1
+      const base = v.hz ?? 180
+      const len = Math.floor(0.38 * SAMPLE_RATE)
+      let phase = 0
+      for (let i = 0; i < len && start + i < n; i++) {
+        const t = i / SAMPLE_RATE
+        const hz = base * (0.55 + 0.9 * Math.exp(-t / 0.03))
+        phase += (TAU * hz) / SAMPLE_RATE
+        const s = (Math.sin(phase) * Math.exp(-t / 0.11)
+          + (Math.random() * 2 - 1) * Math.exp(-t / 0.012) * 0.4) * 0.7 * g
+        left[start + i] += s
         right[start + i] += s
       }
     }

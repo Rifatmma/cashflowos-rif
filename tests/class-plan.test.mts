@@ -34,6 +34,8 @@ const at = (k: string) => STEPS.findIndex(s => s.key === k)
   is(at('github') < at('repo'), 'the GitHub account comes before the repository that lives in it')
   is(at('git') < at('repo'), 'Git is installed before there is a repository to use it on')
   is(at('github') < at('vercel'), 'GitHub before Vercel, so she can sign into Vercel with it')
+  is(['github', 'vercel', 'supabase', 'repo'].every(k => at(k) < at('connectors')),
+     'connectors come after every account they connect to -- you cannot connect what does not exist')
 }
 
 // ── the two things the docs corrected ──────────────────────────────────────
@@ -56,6 +58,11 @@ const at = (k: string) => STEPS.findIndex(s => s.key === k)
      'everything needed to get a site with a database live is required')
   is(!req.includes('composio') && !req.includes('chrome'),
      'Composio and the Chrome extension are optional — she can launch without them')
+  const conn = STEPS.find(s => s.key === 'connectors')!
+  is(conn.need === 'required' && ['Supabase', 'Vercel', 'GitHub'].every(a => stepsFor('mac', conn).join(' ').includes(a)),
+     'the connectors step is required and names Supabase, Vercel and GitHub, the three the build uses')
+  is(/skip it/i.test(stepsFor('windows', conn).join(' ')),
+     'and says what to do when one is not listed, so a missing connector does not stall her')
   is(requiredMinutes() <= 90, `the required path is ${requiredMinutes()} minutes, so one evening is an honest promise`)
 }
 
